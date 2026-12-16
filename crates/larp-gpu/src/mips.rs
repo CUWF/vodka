@@ -2448,6 +2448,8 @@ struct ReleaseWindow {
 }
 
 impl ReleaseWindow {
+    // Maintenance and releases sample only when there is idle data to trim.
+    // Use absolute frame numbers so missing samples never extend a deadline.
     fn observe(&mut self, frame: u64, total: usize, near_target: bool) -> bool {
         let slot = frame as usize % self.samples.len();
         if near_target && self.samples.iter().flatten().any(|&(at, bytes)| {
@@ -2473,6 +2475,19 @@ fn release_burst_needs_recent_samples_and_pressure_and_expires() {
     assert!(!window.observe(22, 2 * burst, false));
     assert!(window.observe(50, 2 * burst, true));
     assert!(!window.observe(51, 2 * burst, true));
+}
+
+#[test]
+fn release_windows_expire_by_frame_number_even_when_no_textures_are_kept() {
+    let mut window = ReleaseWindow::default();
+    let burst = 128 << 20;
+    assert!(!window.observe(100, 0, true));
+    assert!(window.observe(116, burst, true));
+    // No kept textures, so trim has no reason to sample frames 117..145.
+    assert!(!window.observe(146, burst, true));
+    // A long gap also makes a new burst impossible to date.
+    assert!(!window.observe(200, 2 * burst, true));
+    assert!(window.observe(201, 3 * burst, true));
 }
 
 #[test]

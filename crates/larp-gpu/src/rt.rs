@@ -1869,10 +1869,36 @@ fn active_snapshots_and_recovery_restart_the_idle_grace_period() {
     assert!(retire_idle_slab(&mut idle, 2, 1));
 }
 
+fn try_slab_cursor<T>(lock: &Mutex<T>) -> Option<std::sync::MutexGuard<'_, T>> {
+    match lock.try_lock() {
+        Ok(guard) => Some(guard),
+        Err(std::sync::TryLockError::WouldBlock) => None,
+        Err(std::sync::TryLockError::Poisoned(err)) => Some(err.into_inner()),
+    }
+}
+
+#[test]
+fn slab_sweep_skips_contention_and_recovers_after_poison() {
+    let lock = Mutex::new(42);
+    let held = lock.lock().unwrap();
+    assert!(try_slab_cursor(&lock).is_none());
+    drop(held);
+    assert_eq!(*try_slab_cursor(&lock).unwrap(), 42);
+    #[cfg(panic = "unwind")]
+    {
+        let _ = std::panic::catch_unwind(|| {
+            let _guard = lock.lock().unwrap();
+            panic!("poison test cursor");
+        });
+        assert!(lock.is_poisoned());
+        assert_eq!(*try_slab_cursor(&lock).unwrap(), 42);
+    }
+}
+
 // Called once per second. Drop only the cursor's own reference after
 // two consecutive idle observations. Never overwrite an old GPU range.
 pub(crate) fn trim_live_slab() {
-    let Ok(mut cursor) = LIVE_SLAB.try_lock() else { return };
+    let Some(mut cursor) = try_slab_cursor(&LIVE_SLAB) else { return };
     let Some(c) = cursor.as_mut() else { return };
     if retire_idle_slab(&mut c.idle, crate::cardmem::pressure_level(), Arc::strong_count(&c.slab)) {
         let old = cursor.take();

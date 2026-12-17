@@ -1241,6 +1241,7 @@ fn show(s: &mut State) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::file;
 
     fn open_menu() -> State {
         State {

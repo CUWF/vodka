@@ -6,6 +6,7 @@
 //! can delay handoff only briefly. Drawn by `larp_gpu::overlay`.
 
 mod fov;
+mod feedback;
 
 use std::time::{Duration, Instant};
 
@@ -885,11 +886,13 @@ fn title_bar(page: usize) -> Row {
 /// [`advisor::SUMMARY_MOST`] columns.
 const LIMITER_AT: u16 = 10;
 
+mod ru;
+
 /// What limits the frame rate now (`larp_gpu::overlay::advisor`), under
 /// the title on every page, so opening F10 says what to change.
 fn limiter_row() -> Row {
     let (text, tone) = advisor::limiter();
-    row(Band::Plain, vec![span(1, tr("vmenu.limiter"), Tone::Dim), span(LIMITER_AT, text, tone)])
+    row(Band::Plain, vec![span(1, tr("vmenu.limiter"), Tone::Dim), span(LIMITER_AT.max(2 + larp_core::i18n::display_width(tr("vmenu.limiter")) as u16), text, tone)])
 }
 
 fn control_row_view(s: &State, r: ControlRow) -> (&'static str, String, &'static str, &'static str) {
@@ -1030,8 +1033,8 @@ fn show_controls(s: &State) {
     rows.push(rule());
     let about_text = list.get(at).map_or("", |&item| control_row_view(s, item).3);
     let mut about = wrap(about_text, (COLUMNS - 2) as usize);
-    about.resize(ABOUT_ROWS, String::new());
-    for line in about.into_iter().take(ABOUT_ROWS) {
+    about.resize(about.len().max(ABOUT_ROWS), String::new());
+    for line in about {
         rows.push(row(Band::Plain, vec![span(1, line, Tone::Text)]));
     }
 
@@ -1066,6 +1069,7 @@ fn show_controls(s: &State) {
             None => tr("vmenu.controls.inactive").to_owned(),
         }
     });
+    let status = feedback::display(status);
     let max_status = (COLUMNS - 2) as usize;
     let status = if larp_core::i18n::display_width(&status) > max_status {
         let mut tail = String::new();
@@ -1173,8 +1177,8 @@ fn show(s: &mut State) {
     rows.push(rule());
     let selected = list.get(at).map(|&o| &s.opts[o]);
     let mut about = selected.map_or_else(Vec::new, |o| wrap(setting_about(o.def), (COLUMNS - 2) as usize));
-    about.resize(ABOUT_ROWS, String::new());
-    for line in about.into_iter().take(ABOUT_ROWS) {
+    about.resize(about.len().max(ABOUT_ROWS), String::new());
+    for line in about {
         rows.push(row(Band::Plain, vec![span(1, line, Tone::Text)]));
     }
     let (effect, effect_tone, state_line) = match selected {
@@ -1210,7 +1214,7 @@ fn show(s: &mut State) {
     for line in effect.into_iter().take(EFFECT_ROWS) {
         rows.push(row(Band::Plain, vec![span(1, line, effect_tone)]));
     }
-    let line = s.menu.note.clone().unwrap_or(state_line);
+    let line = feedback::display(s.menu.note.clone().unwrap_or(state_line));
     rows.push(row(Band::Plain, vec![span(1, line, Tone::Later)]));
     if s.menu.note.is_none() && s.manager.is_none() && selected.is_some_and(|o| o.def.target.in_block()) {
         let last = rows.len() - 1;

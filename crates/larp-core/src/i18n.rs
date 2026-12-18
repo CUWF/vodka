@@ -557,4 +557,24 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn overlay_catalogs_fit_fixed_columns() {
+        for locale in CATALOGS {
+            let get = |key| locale.message(key).expect("missing overlay key");
+            let title = ["menu.title", "menu.page.picture", "vmenu.page.hdr_fx",
+                "menu.page.untested", "vmenu.page.controls"].map(|k| display_width(get(k))).iter().sum::<usize>();
+            assert!(title + 14 <= 76, "{}", locale.tag);
+            for &(key, value) in locale.messages {
+                let max = if key.ends_with(".label") && (key.starts_with("vsetting.") || key.starts_with("vbinding.")) {
+                    31
+                } else if key.starts_with("vmenu.when.") {
+                    15
+                } else if key.starts_with("hud.") {
+                    40
+                } else { continue };
+                assert!(display_width(value) <= max, "{} {key}: {value}", locale.tag);
+            }
+        }
+    }
 }

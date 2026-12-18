@@ -1554,3 +1554,5 @@ mod theme_tests {
         assert_eq!(custom.fg, OverlayPalette::OBSIDIAN.fg);
     }
 }
+
+pub(crate) fn russian() -> bool { larp_core::i18n::language() == "ru" }

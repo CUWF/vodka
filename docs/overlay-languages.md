@@ -10,7 +10,11 @@ This extension builds on [CUWF's #3875](https://github.com/skuza-oss/vodka/pull/
 
 [CUWF identified](https://github.com/skuza-oss/vodka/pull/3875#issuecomment-7841540605) https://git.larpcity.xyz/larpcity/larp.git at revision aa41b84cf318b7228f52b4afb987dc0d8dfa71b8 as the GPL-3.0-or-later source for i18n.rs, build.rs, placeholders.rs and the nine base catalogs (de, es, fr, it, pl, pt-BR, ru, tr, zh-TW). CUWF reported no separate translation terms. The English and Simplified Chinese catalogs were modified in #3875. This extension further edits all 11 catalogs.
 
-Chinese labels and glyph rendering draw on [VGLALALA's #1641](https://github.com/skuza-oss/vodka/pull/1641) and [vodka-rdna #77](https://github.com/VGLALALA/vodka-rdna/pull/77). Russian presentation and runtime feedback come from [#3568](https://github.com/skuza-oss/vodka/pull/3568) at 52b7ecd. This extension was prepared with OpenAI Codex.
+Chinese labels and glyph rendering draw on [VGLALALA's #1641](https://github.com/skuza-oss/vodka/pull/1641) and [vodka-rdna #77](https://github.com/VGLALALA/vodka-rdna/pull/77).
+
+**[ikurta92-png](https://github.com/ikurta92-png)** contributed the [Russian overlay and runtime feedback](https://github.com/skuza-oss/vodka/pull/3568) at 52b7ecd. In the [11-language extension](https://github.com/CUWF/vodka/pull/1), ikurta92-png connected F9 metrics, compilation progress, performance alerts and F10 status messages (including frame generation) to the language selector. This work also covers Cyrillic and accented Latin pixel glyphs, integration of the Chinese bitmap subset and tests for catalog text fitting the overlay. OpenAI Codex assisted with implementation.
+
+CUWF [adapted the shared column-width calculation and boundary tests](https://github.com/skuza-oss/vodka/pull/3875#issuecomment-7841540605) from [ikurta92-png's original fix](https://github.com/ikurta92-png/vodka/commit/3237b53) in 5cb3ec5.
 
 The 11 catalogs serve F10, startup progress, common F9 metrics and alert text. Russian retains additional runtime feedback. Driver replies and some diagnostic text can still appear in English. The launcher, game dialogue, subtitles and external mods have separate language settings. Native speaker review is welcome.
 

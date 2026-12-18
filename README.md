@@ -300,7 +300,9 @@ VODKA is licensed under **GPL-3.0-or-later**. Third-party source retains its ups
 
 ## Overlay localization credits
 
-The 11-language overlay extends [CUWF's work](https://github.com/skuza-oss/vodka/pull/3875), which [credits](https://github.com/skuza-oss/vodka/pull/3875#issuecomment-7841540605) [LarpCity/larp](https://git.larpcity.xyz/larpcity/larp) at revision `aa41b84cf318b7228f52b4afb987dc0d8dfa71b8` (GPL-3.0-or-later) for the base catalogs, generator and localization framework, and [VGLALALA](https://github.com/skuza-oss/vodka/pull/1641) for Chinese labels and rendering. Russian overlay contributions come from [ikurta92-png](https://github.com/skuza-oss/vodka/pull/3568).
+The 11-language overlay extends [CUWF's work](https://github.com/skuza-oss/vodka/pull/3875), which [credits](https://github.com/skuza-oss/vodka/pull/3875#issuecomment-7841540605) [LarpCity/larp](https://git.larpcity.xyz/larpcity/larp) at revision `aa41b84cf318b7228f52b4afb987dc0d8dfa71b8` (GPL-3.0-or-later) for the base catalogs, generator and localization framework, and [VGLALALA](https://github.com/skuza-oss/vodka/pull/1641) for Chinese labels and rendering.
+
+**[ikurta92-png](https://github.com/ikurta92-png)** contributed the [Russian overlay](https://github.com/skuza-oss/vodka/pull/3568) and [extended localization across 11 languages](https://github.com/CUWF/vodka/pull/1) to the F9 performance panel, compilation progress, performance alerts and F10 status messages. The extension also adds pixel glyphs for Cyrillic and accented Latin and integrates a GNU Unifont subset for Chinese.
 
 The embedded Chinese bitmap subset is distributed under the SIL Open Font License 1.1. The following notice applies to the font data only.
 

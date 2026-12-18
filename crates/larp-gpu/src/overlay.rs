@@ -23,15 +23,7 @@ pub mod perf;
 use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
-/// Number of overlay grid columns occupied by `c` (2 for CJK/fullwidth, 1 for ASCII).
-pub fn char_width(c: char) -> usize {
-    font::char_columns(c)
-}
-
-/// Display width of `text` in overlay grid columns.
-pub fn display_width(text: &str) -> usize {
-    font::display_width(text)
-}
+pub use larp_core::i18n::{char_width, display_width};
 
 /// The colour of a span of text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -694,7 +686,7 @@ fn raster(panel: &Panel, look: Look) -> Picture {
     for (column, top, big, text, colour) in texts {
         let mut col = column;
         for c in text.chars() {
-            let cw = font::char_columns(c) as u32;
+            let cw = char_width(c) as u32;
             let step = cw * big;
             if col + step > u32::from(panel.columns) {
                 break;

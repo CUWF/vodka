@@ -934,7 +934,7 @@ impl Drop for State {
         // keep a destination out of an arena opened over it.
         for page in self.resting_small.drain(..) {
             if Self::written_at(self.base, page, 0) {
-                retire_pages(self.base, page, 1);
+                retire_pages(self.base, page, 1, 1);
             }
         }
         self.warm.evict_over(0, &mut self.pending_decommits);

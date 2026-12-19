@@ -17,6 +17,7 @@
 - **PR #4336 review 修复**（格式模板转义、仅选中语言目录查找、英语下 UI 文案行为）。
 - **F9 性能面板标识** — 标题改为 `VODKA-CUWF-Build`。
 - **降雨修复同步大气预设** — Rain Fix 把潮湿天气类型换成基础雨天类型时，同时把该类型的 `ModAtmosphere`（`W_MOD_atmos_Hipr` / `W_MOD_atmos_Clear` 等晴天大气修饰符）替换为基础雨天类型的值，不再出现“下雨但天空还是晴天”；天气切换、任务/过场接管或关闭修复时用 CAS 原子还原原始 hash。
+- **降雨修复同步降水强度** — 带 `W_MOD_precip_60/80/100_rain` 的阵雨天气改映射到 RAIN 基础类型，`HeavyRain` 标签映射到 THUNDERSTORM，`40_rain` 映射到 DRIZZLE，并让可见雨强跟随标签的 20–100 强度；不再出现满音量雨声却只有 0.2 的稀疏雨丝。
 
 ## 合入的上游 PR
 
@@ -57,7 +58,7 @@
    `vodka.exe`。要回到原版 v0.8.1，恢复备份的 `vodka.exe` 即可。
 
 可选：设置用户环境变量 `LARP_TEXTURE_PAGE_DECOMMIT=1` 启用 64 KiB 纹理页 decommit，删除该变量即可关闭。
-下载后可用 SHA-256 `1c28cb555ca00c41239b044b8545e0272d927fa6e38504bc41aed23b05390336` 校验文件。
+下载后可用 SHA-256 `32f8a5077ab590f49b84e6d15015f1095c52fb243172a7e87b15d662433da79f` 校验文件。
 
 ## 说明
 

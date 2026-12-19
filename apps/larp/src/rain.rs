@@ -56,6 +56,38 @@ fn rainy_base(kind: u32) -> Option<usize> {
     })
 }
 
+/// The rain strength encoded in a `ModPrecipitation` tag (0 for `W_MOD_precip_0`).
+fn precipitation_intensity(tag: u32) -> Option<f32> {
+    Some(match tag {
+        0x03AB_85B6 => 0.0,                                                        // W_MOD_precip_0
+        0xCCF4_59BC | 0x2F81_3006 | 0xF959_E7D1 => 0.2,                           // *_20_*
+        0x342D_C4B6 | 0xDAB7_C79C | 0xE45B_8E26 => 0.4,                           // *_40_*
+        0x2C20_7B4E | 0x7534_96AE | 0xF10E_1333 => 0.6,                           // *_60_*
+        0xCE5F_F86F | 0x341E_67D4 | 0x2574_1297 => 0.8,                           // *_80_*
+        0x2ADD_2736 | 0x2045_4440 | 0x60CE_51BB => 1.0,                           // *_100_*
+        _ => return None,
+    })
+}
+
+/// The rainy base type for a wet kind, using the type's `ModPrecipitation` tag
+/// for showers so the visible rain matches the stronger rain-audio modifier:
+/// 60/80/100 rain -> RAIN, 40 rain -> DRIZZLE, HeavyRain -> THUNDERSTORM.
+fn rainy_base_for(kind: u32, precipitation: Option<u32>) -> Option<usize> {
+    let base = rainy_base(kind)?;
+    if base != 12 {
+        return Some(base);
+    }
+    let Some(tag) = precipitation else {
+        return Some(base);
+    };
+    Some(match tag {
+        0xF959_E7D1 | 0xE45B_8E26 | 0xF10E_1333 | 0x2574_1297 | 0x60CE_51BB => 10,
+        0x7534_96AE | 0x341E_67D4 | 0x2045_4440 => 8,
+        0xDAB7_C79C => 7,
+        _ => base,
+    })
+}
+
 fn sanitize_interp(interp: f32) -> f32 {
     if interp.is_finite() {
         interp.clamp(0.0, 1.0)
@@ -275,6 +307,8 @@ struct Patch {
     original_atmosphere: u32,
     /// The rainy base type's `ModAtmosphere` hash (0: no override).
     replacement_atmosphere: u32,
+    /// The type's `ModPrecipitation` modifier hash, if it names one.
+    precipitation: u32,
 }
 
 impl Types {
@@ -336,6 +370,14 @@ impl Types {
         Some(self.atmosphere_slot(index)?.load(Ordering::Relaxed))
     }
 
+    fn precipitation_tag(&self, index: usize) -> Option<u32> {
+        let record = self.record(index)?;
+        // The eight Mod* axes sit in the type record after its name hash.
+        (0..8)
+            .map(|i| unsafe { word(record + 4 + i * 4) })
+            .find(|&v| precipitation_intensity(v).is_some())
+    }
+
     // Compute both changes before writing either. If the weather table is
     // partially constructed, retry on the next tick without a partial patch.
     fn sample(
@@ -348,23 +390,29 @@ impl Types {
         let kind = self.kind(index, cache)?;
         let rain = preset_rain_with(current, cache)?;
         let current_atmosphere = self.atmosphere(index)?;
-        let Some(base) = rainy_base(kind) else {
+        let precipitation = self.precipitation_tag(index);
+        let Some(base) = rainy_base_for(kind, precipitation) else {
             return Some((rain, None));
+        };
+        let with_tag = |value: f32| {
+            precipitation
+                .and_then(precipitation_intensity)
+                .map_or(value, |tag| value.max(tag))
         };
         let ours = old
             .iter()
             .flatten()
             .find(|p| p.index == index && p.kind == kind && p.replacement == current);
         if rain > 0.0 && ours.is_none() {
-            return Some((rain, None));
+            return Some((with_tag(rain), None));
         }
         let original = ours.map_or(current, |p| p.original);
         let replacement = self.preset(base)?;
-        let amount = if replacement == current {
+        let amount = with_tag(if replacement == current {
             rain
         } else {
             preset_rain_with(replacement, cache)?
-        };
+        });
         if amount <= 0.0 || (ours.is_some() && preset_rain_with(original, cache)? > 0.0) {
             return None;
         }
@@ -379,6 +427,7 @@ impl Types {
                 replacement,
                 original_atmosphere,
                 replacement_atmosphere,
+                precipitation: precipitation.unwrap_or(0),
             }),
         ))
     }
@@ -779,12 +828,21 @@ unsafe fn tick_at(site: &Site, state: &mut State, enabled: bool) {
                         )
                     })
                     .unwrap_or_default();
+                let precipitation = state
+                    .patches
+                    .iter()
+                    .flatten()
+                    .map(|p| p.precipitation)
+                    .find(|&p| p != 0)
+                    .map(|p| format!("{p:#010x}"))
+                    .unwrap_or_default();
                 tracing::info!(
                     prev,
                     next,
                     patched,
                     intensity,
                     atmosphere = %atmosphere,
+                    precipitation = %precipitation,
                     "rain fix: driving falling rain"
                 );
             } else {
@@ -955,6 +1013,23 @@ mod tests {
         assert!(types.record(usize::MAX).is_none());
         assert!(types.record(19).is_none());
         assert!(preset_rain(usize::MAX - 3).is_none());
+    }
+
+    #[test]
+    fn shower_precipitation_tags_pick_a_matching_base_and_amount() {
+        // 100_rain: base RAIN (Rain 0.6) and intensity 1.0.
+        assert_eq!(rainy_base_for(0xE726_79D5, Some(0x2045_4440)), Some(8));
+        // 60/80_rain and 100/60./20._HeavyRain map to RAIN or THUNDERSTORM.
+        assert_eq!(rainy_base_for(0xE726_79D5, Some(0x7534_96AE)), Some(8));
+        assert_eq!(rainy_base_for(0xE726_79D5, Some(0x341E_67D4)), Some(8));
+        assert_eq!(rainy_base_for(0xE726_79D5, Some(0x60CE_51BB)), Some(10));
+        assert_eq!(rainy_base_for(0xE726_79D5, Some(0xF10E_1333)), Some(10));
+        // 40_rain -> DRIZZLE (0.4); 20_rain stays SHOWER (0.2).
+        assert_eq!(rainy_base_for(0xE726_79D5, Some(0xDAB7_C79C)), Some(7));
+        assert_eq!(rainy_base_for(0xE726_79D5, Some(0x2F81_3006)), Some(12));
+        assert_eq!(precipitation_intensity(0x2045_4440), Some(1.0));
+        assert_eq!(precipitation_intensity(0x03AB_85B6), Some(0.0));
+        assert_eq!(precipitation_intensity(0), None);
     }
 
     #[test]

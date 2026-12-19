@@ -21,6 +21,7 @@ from upstream releases.
   text behavior in English).
 - **F9 performance overlay branding** — header shows `VODKA-CUWF-Build`.
 - **Rain Fix atmosphere sync** — when Rain Fix points a wet weather type at a rainy base type, it also replaces the type's `ModAtmosphere` hash (`W_MOD_atmos_Hipr` / `W_MOD_atmos_Clear` clear-sky modifiers) with the base type's value, so rain no longer falls under a sunny atmosphere. The original hash is restored atomically on weather changes, missions and when the fix is disabled.
+- **Rain Fix precipitation sync** — shower weather types carrying `W_MOD_precip_60/80/100_rain` map to the RAIN base type, `HeavyRain` tags map to THUNDERSTORM and `40_rain` to DRIZZLE, and the falling-rain intensity follows the tag's 20–100 strength. Visible rain now matches the rain audio instead of leaving a faint 0.2 shower under full rain sound.
 
 ## Merged upstream PRs
 
@@ -68,7 +69,7 @@ from upstream releases.
 
 Optional: set the user environment variable `LARP_TEXTURE_PAGE_DECOMMIT=1` to enable 64 KiB
 texture-page decommit; remove it to disable. Verify the download with SHA-256
-`1c28cb555ca00c41239b044b8545e0272d927fa6e38504bc41aed23b05390336`.
+`32f8a5077ab590f49b84e6d15015f1095c52fb243172a7e87b15d662433da79f`.
 
 ## Notes
 

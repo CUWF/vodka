@@ -57,7 +57,7 @@
    `vodka.exe`。要回到原版 v0.8.1，恢复备份的 `vodka.exe` 即可。
 
 可选：设置用户环境变量 `LARP_TEXTURE_PAGE_DECOMMIT=1` 启用 64 KiB 纹理页 decommit，删除该变量即可关闭。
-下载后可用 SHA-256 `2a3adb9dd1fe25e789d98fd0e3e3c1cc4512d7ce5b0c167f175ce35c212e047e` 校验文件。
+下载后可用 SHA-256 `1c28cb555ca00c41239b044b8545e0272d927fa6e38504bc41aed23b05390336` 校验文件。
 
 ## 说明
 

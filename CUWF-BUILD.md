@@ -68,7 +68,7 @@ from upstream releases.
 
 Optional: set the user environment variable `LARP_TEXTURE_PAGE_DECOMMIT=1` to enable 64 KiB
 texture-page decommit; remove it to disable. Verify the download with SHA-256
-`2a3adb9dd1fe25e789d98fd0e3e3c1cc4512d7ce5b0c167f175ce35c212e047e`.
+`1c28cb555ca00c41239b044b8545e0272d927fa6e38504bc41aed23b05390336`.
 
 ## Notes
 

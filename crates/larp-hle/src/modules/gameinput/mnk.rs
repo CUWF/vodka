@@ -3235,11 +3235,10 @@ fn settings_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> O
     Some(0)
 }
 
-/// The message handler shared by the title's window and our own.
-/// Keeps the title's window off the IME: it has no text input, and a Chinese
-/// input method takes Shift for its Chinese/English switch. Its IMM context is
-/// detached; the process's IMM32 and TSF input methods are off already
-/// (`larp_hle::disable_ime`) and the keyboard layout is left untouched.
+/// Keeps a window off the IME: the title's window has no text input, and a
+/// Chinese input method takes Shift for its Chinese/English switch. Its IMM
+/// context is detached; the process's IMM32 and TSF input methods are off
+/// already (`larp_hle::disable_ime`) and the keyboard layout is left untouched.
 fn disable_ime_window(hwnd: *mut std::ffi::c_void) {
     use windows_sys::Win32::UI::Input::Ime::ImmAssociateContextEx;
     // SAFETY: plain Win32 call on the window's thread. The process's TSF is
@@ -3250,6 +3249,7 @@ fn disable_ime_window(hwnd: *mut std::ffi::c_void) {
     }
 }
 
+/// The message handler shared by the title's window and our own.
 pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lparam: isize) -> Option<isize> {
     // The title's window has no text input: keep the IME off it, once per
     // window, again when it takes the focus and whenever the IME offers its

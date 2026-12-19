@@ -223,17 +223,26 @@ fn format_template(mut message: &str, args: &[&dyn Display]) -> String {
     use std::fmt::Write;
 
     let mut out = String::with_capacity(message.len());
-    while let Some((before, rest)) = message.split_once('{') {
-        out.push_str(before);
-        if let Some((index, after)) = rest.split_once('}')
-            && let Ok(index) = index.parse::<usize>()
+    while let Some(at) = message.find(['{', '}']) {
+        out.push_str(&message[..at]);
+        let tail = &message[at..];
+        if let Some(rest) = tail.strip_prefix("{{") {
+            out.push('{');
+            message = rest;
+        } else if let Some(rest) = tail.strip_prefix("}}") {
+            out.push('}');
+            message = rest;
+        } else if let Some(rest) = tail.strip_prefix('{')
+            && let Some((token, after)) = rest.split_once('}')
+            && let Ok(index) = token.parse::<usize>()
             && let Some(value) = args.get(index)
         {
             write!(out, "{value}").unwrap();
             message = after;
         } else {
-            out.push('{');
-            message = rest;
+            let c = tail.chars().next().unwrap();
+            out.push(c);
+            message = &tail[c.len_utf8()..];
         }
     }
     out.push_str(message);
@@ -337,6 +346,10 @@ mod tests {
         assert_eq!(
             format_template("missing {2}, named {name}, trailing {", &[&"a"]),
             "missing {2}, named {name}, trailing {"
+        );
+        assert_eq!(
+            format_template("{{literal}} {0} {{0}} } }}", &[&"x"]),
+            "{literal} x {0} } }"
         );
     }
 

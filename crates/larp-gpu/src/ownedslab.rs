@@ -43,13 +43,6 @@ pub(crate) const PAGE: u64 = 1 << 12;
 pub(crate) const VIEW_ROOM: u64 = 4096;
 /// What the heaps kept may hold past twice the copies alive.
 const SLACK: u64 = 64 << 20;
-/// The same spare on a card under the tight budget: the kept slabs are the
-/// spare copies of freed ranges, and 16 MiB still covers their churn.
-const SLACK_TIGHT: u64 = 16 << 20;
-
-fn slack() -> u64 {
-    if crate::cardmem::tight_budget() { SLACK_TIGHT } else { SLACK }
-}
 
 /// The bytes of copies placed and alive, and of the heaps that hold them
 /// (with the one placed in now).
@@ -112,15 +105,11 @@ fn fit(next: u64, size: u64, capacity: u64) -> Option<(u64, u64)> {
 /// Whether one more heap may be made for a copy of `size` bytes, with
 /// `live` bytes of copies alive and `kept` bytes of heaps kept.
 fn may_grow(live: u64, kept: u64, size: u64, capacity: u64) -> bool {
-    may_grow_with(live, kept, size, capacity, SLACK)
-}
-
-fn may_grow_with(live: u64, kept: u64, size: u64, capacity: u64, slack: u64) -> bool {
     kept.saturating_add(capacity)
         <= live
             .saturating_add(size)
             .saturating_mul(2)
-            .saturating_add(slack)
+            .saturating_add(SLACK)
 }
 
 const CLASSES: usize = (LARGEST / ALIGN) as usize;
@@ -428,7 +417,7 @@ impl<H: Clone> ReuseSlabs<H> {
         if let Some(hit) = place(&mut pools[index]) {
             return Some(hit);
         }
-        if !may_grow_with(counts.live.load(Relaxed), counts.reserved.load(Relaxed), bytes, capacity, slack())
+        if !may_grow(counts.live.load(Relaxed), counts.reserved.load(Relaxed), bytes, capacity)
             || !allow(capacity)
         {
             return None;

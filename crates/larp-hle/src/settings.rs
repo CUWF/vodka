@@ -76,6 +76,7 @@ fn layer_default(def: &Setting) -> Option<&'static str> {
     match def.key {
         "panel_position" => Some("top-left"),
         "overlay_opacity" => Some("80%"),
+        "texture_detail" if larp_gpu::cardmem::tight_budget() => Some("auto"),
         _ => def.target.layer_default(),
     }
 }
@@ -463,10 +464,18 @@ fn t_texels(text: &str) -> Option<f64> {
 /// cap that follows the card's memory, a texel count (the "max N px"
 /// choices) a size cap in place of the levels. Unset: full.
 fn texture_detail(value: Option<f64>) -> (bool, u32, u32) {
-    match value.unwrap_or(0.0) {
-        v if v >= 256.0 => (false, 0, v as u32),
-        v if v == 3.0 => (true, 0, 0),
-        v => (false, (v as u32).min(2), 0),
+    texture_detail_with(value, larp_gpu::cardmem::tight_budget())
+}
+
+/// As [`texture_detail`], with `tight` selecting Auto for an unset choice
+/// on cards under 10 GiB (the 8 GB default cap).
+fn texture_detail_with(value: Option<f64>, tight: bool) -> (bool, u32, u32) {
+    match value {
+        None if tight => (true, 0, 0),
+        None => (false, 0, 0),
+        Some(v) if v >= 256.0 => (false, 0, v as u32),
+        Some(v) if v == 3.0 => (true, 0, 0),
+        Some(v) => (false, (v as u32).min(2), 0),
     }
 }
 
@@ -1680,7 +1689,8 @@ mod tests {
 
     #[test]
     fn texture_detail_values_map_to_levels_caps_and_auto() {
-        assert_eq!(texture_detail(None), (false, 0, 0));
+        assert_eq!(texture_detail_with(None, false), (false, 0, 0));
+        assert_eq!(texture_detail_with(None, true), (true, 0, 0));
         assert_eq!(texture_detail(Some(0.0)), (false, 0, 0));
         assert_eq!(texture_detail(Some(1.0)), (false, 1, 0));
         assert_eq!(texture_detail(Some(2.0)), (false, 2, 0));

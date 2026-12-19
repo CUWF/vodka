@@ -834,7 +834,7 @@ pub(crate) fn share_pool() -> bool {
 /// Whether the card's budget is under [`SHARE_UNDER`] (e.g. 8 GB GPUs),
 /// independent of `LARP_ALIAS_SHARE`: used to pick smaller streamed-texture
 /// pool blocks to curb heap slack and WDDM paging near the VRAM budget.
-pub(crate) fn tight_budget() -> bool {
+pub fn tight_budget() -> bool {
     static TIGHT: OnceLock<bool> = OnceLock::new();
     cached_tight_budget(&TIGHT, figures)
 }

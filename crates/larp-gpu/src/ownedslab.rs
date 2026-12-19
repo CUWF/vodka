@@ -43,6 +43,13 @@ pub(crate) const PAGE: u64 = 1 << 12;
 pub(crate) const VIEW_ROOM: u64 = 4096;
 /// What the heaps kept may hold past twice the copies alive.
 const SLACK: u64 = 64 << 20;
+/// The same spare on a card under the tight budget: the kept slabs are the
+/// spare copies of freed ranges, and 16 MiB still covers their churn.
+const SLACK_TIGHT: u64 = 16 << 20;
+
+fn slack() -> u64 {
+    if crate::cardmem::tight_budget() { SLACK_TIGHT } else { SLACK }
+}
 
 /// The bytes of copies placed and alive, and of the heaps that hold them
 /// (with the one placed in now).
@@ -105,11 +112,15 @@ fn fit(next: u64, size: u64, capacity: u64) -> Option<(u64, u64)> {
 /// Whether one more heap may be made for a copy of `size` bytes, with
 /// `live` bytes of copies alive and `kept` bytes of heaps kept.
 fn may_grow(live: u64, kept: u64, size: u64, capacity: u64) -> bool {
+    may_grow_with(live, kept, size, capacity, SLACK)
+}
+
+fn may_grow_with(live: u64, kept: u64, size: u64, capacity: u64, slack: u64) -> bool {
     kept.saturating_add(capacity)
         <= live
             .saturating_add(size)
             .saturating_mul(2)
-            .saturating_add(SLACK)
+            .saturating_add(slack)
 }
 
 const CLASSES: usize = (LARGEST / ALIGN) as usize;
@@ -314,6 +325,8 @@ struct ReuseSlabs<H> {
     /// Slots under [`ALIGN`] bytes are on [`PAGE`]: set once the host is
     /// known to place such buffers with tight alignment.
     pages: AtomicBool,
+    /// Tight budget: kept empty slabs are trimmed to [`SLACK_TIGHT`].
+    tight: AtomicBool,
 }
 
 static REUSE_SLABS: ReuseSlabs<ID3D12Heap> = ReuseSlabs::new(&COUNTS, tight_over_budget);
@@ -343,6 +356,7 @@ impl<H> ReuseSlabs<H> {
             counts,
             over_budget,
             pages: AtomicBool::new(false),
+            tight: AtomicBool::new(false),
         }
     }
 
@@ -351,6 +365,34 @@ impl<H> ReuseSlabs<H> {
         let Ok(mut pools) = self.pools.try_lock() else { return };
         for pool in pools.iter_mut() {
             gone.extend(pool.extract_if(.., |h| h.empty_since.is_some_and(&idle)));
+        }
+        // On a tight budget keep at most SLACK_TIGHT of emptied heaps: drop
+        // the oldest empties until the kept heaps fit the smaller spare.
+        let cap = if self.tight.load(Relaxed) { SLACK_TIGHT } else { SLACK };
+        let mut kept = self.counts.kept.load(Relaxed);
+        if kept > cap {
+            let mut empties: Vec<(u64, u64)> = Vec::new();
+            for pool in pools.iter() {
+                for h in pool.iter().filter(|h| h.live_bytes == 0) {
+                    if let Some(since) = h.empty_since {
+                        empties.push((since, h.id));
+                    }
+                }
+            }
+            empties.sort_unstable_by_key(|e| e.0);
+            for (_, id) in empties {
+                if kept <= cap {
+                    break;
+                }
+                for pool in pools.iter_mut() {
+                    if let Some(pos) = pool.iter().position(|h| h.id == id) {
+                        let h = pool.swap_remove(pos);
+                        kept = kept.saturating_sub(h._book.capacity);
+                        gone.push(h);
+                        break;
+                    }
+                }
+            }
         }
         drop(pools);
         drop(gone);
@@ -386,7 +428,7 @@ impl<H: Clone> ReuseSlabs<H> {
         if let Some(hit) = place(&mut pools[index]) {
             return Some(hit);
         }
-        if !may_grow(counts.live.load(Relaxed), counts.reserved.load(Relaxed), bytes, capacity)
+        if !may_grow_with(counts.live.load(Relaxed), counts.reserved.load(Relaxed), bytes, capacity, slack())
             || !allow(capacity)
         {
             return None;
@@ -661,6 +703,7 @@ fn reuse_buffer(size: u64, pool: PoolKind) -> Option<(ID3D12Resource, Placed)> {
         REUSE_SLABS.pages.store(true, Relaxed);
     }
     let tight = crate::cardmem::tight_budget();
+    REUSE_SLABS.tight.store(tight, Relaxed);
     let slot = REUSE_SLABS.allocate(
         pool, size, reuse_capacity(tight), !matches!(ZERO_SOURCE.get(), Some(None)),
         |cap| growth_allowed(budget_gate_enabled(), cap, crate::cardmem::may_grow),

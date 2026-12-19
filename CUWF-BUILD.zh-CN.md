@@ -40,6 +40,24 @@
 - 已尝试并回滚的实验不包含在本分支：16 MiB 纹理池块、ownedslab 16 MiB kept copy-slab
   slack/trim 修改（16 MiB 块没有降低显存；激进堆裁剪导致流式卡顿）。
 
+## 在已安装的 VODKA v0.8.1 上使用
+
+1. 关闭游戏和启动器。
+2. 打开你的 VODKA 安装目录（包含 `vodka.exe` 和 `vodka-launcher.exe` 的文件夹），
+   先备份原始 `vodka.exe`（例如改名为 `vodka.exe.stock-0.8.1.bak`）。
+3. 从 Release 下载 `vodka-0.8.1-cuwf-build.exe` 放到同一目录。可以直接改名为 `vodka.exe`
+   覆盖使用（启动器默认使用同目录的 `vodka.exe`），也可以保留原名并在启动器中打开
+   **Settings → Launcher → Folders → VODKA core** 选择该文件。
+4. 保留 `vodka-launcher.exe`、`shader-replace\`、`scripts\`、运行时、`settings.ini`、存档和缓存不要删除。
+   不要只把这个 EXE 放进空目录，它需要 v0.8.1 安装包里的其他文件。
+5. 打开启动器点击 **Play** 启动游戏。F9 性能面板左上角应显示 `VODKA-CUWF-Build`。
+   首次启动可能较慢，因为着色器/管线缓存需要刷新，请保留缓存。
+6. 使用本构建期间不要点击启动器的 **Check for updates / Other versions**，它会下载上游核心并覆盖
+   `vodka.exe`。要回到原版 v0.8.1，恢复备份的 `vodka.exe` 即可。
+
+可选：设置用户环境变量 `LARP_TEXTURE_PAGE_DECOMMIT=1` 启用 64 KiB 纹理页 decommit，删除该变量即可关闭。
+下载后可用 SHA-256 `2a3adb9dd1fe25e789d98fd0e3e3c1cc4512d7ce5b0c167f175ce35c212e047e` 校验文件。
+
 ## 说明
 
 - PR #4336（`feat/v0.8.1-ime-lang`）仍是可干净合入上游的子集（IME + 语言工作）；

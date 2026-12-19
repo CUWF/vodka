@@ -48,6 +48,27 @@ from upstream releases.
   blocks and a 16 MiB kept copy-slab slack/trim change (16 MiB blocks did not lower VRAM;
   aggressive heap trimming caused streaming stutter).
 
+## Using this build on an existing VODKA v0.8.1 install
+
+1. Close the game and the launcher.
+2. Open your VODKA installation folder (the one containing `vodka.exe` and `vodka-launcher.exe`) and
+   back up the original `vodka.exe` (for example rename it to `vodka.exe.stock-0.8.1.bak`).
+3. Download `vodka-0.8.1-cuwf-build.exe` from the release and put it in the same folder.
+   Either rename it to `vodka.exe` (the launcher uses the bundled `vodka.exe` by default), or keep
+   its name and select it in the launcher under **Settings → Launcher → Folders → VODKA core**.
+4. Leave `vodka-launcher.exe`, `shader-replace\`, `scripts\`, runtimes, `settings.ini`, saves and
+   caches in place. Do not copy just the EXE into an empty folder: it needs the v0.8.1 installation
+   files around it.
+5. Start the launcher and press **Play**. The F9 overlay header should read `VODKA-CUWF-Build`.
+   The first launch may take longer while shader/pipeline caches refresh; keep the cache.
+6. Do not use the launcher's **Check for updates / Other versions** while running this build: it
+   downloads the upstream core and replaces `vodka.exe`. To go back to stock v0.8.1, restore the
+   backed-up `vodka.exe`.
+
+Optional: set the user environment variable `LARP_TEXTURE_PAGE_DECOMMIT=1` to enable 64 KiB
+texture-page decommit; remove it to disable. Verify the download with SHA-256
+`2a3adb9dd1fe25e789d98fd0e3e3c1cc4512d7ce5b0c167f175ce35c212e047e`.
+
 ## Notes
 
 - PR #4336 (`feat/v0.8.1-ime-lang`) remains the clean upstreamable subset (IME + language

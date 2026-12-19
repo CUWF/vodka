@@ -240,6 +240,16 @@ fn format_template(mut message: &str, args: &[&dyn Display]) -> String {
     out
 }
 
+/// Translates an English UI string produced by the overlay or menu code.
+/// The English text itself is the lookup key (`ui.*` catalog entries); text
+/// without an entry is returned unchanged. Fallback fonts cover the glyphs.
+pub fn ui(text: &str) -> &str {
+    match UI_TEXTS.binary_search_by(|(en, _)| (*en).cmp(text)) {
+        Ok(i) => lookup(UI_TEXTS[i].1).unwrap_or(text),
+        Err(_) => text,
+    }
+}
+
 pub fn format(key: &str, args: &[&dyn Display]) -> String {
     format_template(text(key), args)
 }

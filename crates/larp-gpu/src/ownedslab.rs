@@ -314,8 +314,6 @@ struct ReuseSlabs<H> {
     /// Slots under [`ALIGN`] bytes are on [`PAGE`]: set once the host is
     /// known to place such buffers with tight alignment.
     pages: AtomicBool,
-    /// Tight budget: kept empty slabs are trimmed to [`SLACK_TIGHT`].
-    tight: AtomicBool,
 }
 
 static REUSE_SLABS: ReuseSlabs<ID3D12Heap> = ReuseSlabs::new(&COUNTS, tight_over_budget);
@@ -345,7 +343,6 @@ impl<H> ReuseSlabs<H> {
             counts,
             over_budget,
             pages: AtomicBool::new(false),
-            tight: AtomicBool::new(false),
         }
     }
 
@@ -354,34 +351,6 @@ impl<H> ReuseSlabs<H> {
         let Ok(mut pools) = self.pools.try_lock() else { return };
         for pool in pools.iter_mut() {
             gone.extend(pool.extract_if(.., |h| h.empty_since.is_some_and(&idle)));
-        }
-        // On a tight budget keep at most SLACK_TIGHT of emptied heaps: drop
-        // the oldest empties until the kept heaps fit the smaller spare.
-        let cap = if self.tight.load(Relaxed) { SLACK_TIGHT } else { SLACK };
-        let mut kept = self.counts.kept.load(Relaxed);
-        if kept > cap {
-            let mut empties: Vec<(u64, u64)> = Vec::new();
-            for pool in pools.iter() {
-                for h in pool.iter().filter(|h| h.live_bytes == 0) {
-                    if let Some(since) = h.empty_since {
-                        empties.push((since, h.id));
-                    }
-                }
-            }
-            empties.sort_unstable_by_key(|e| e.0);
-            for (_, id) in empties {
-                if kept <= cap {
-                    break;
-                }
-                for pool in pools.iter_mut() {
-                    if let Some(pos) = pool.iter().position(|h| h.id == id) {
-                        let h = pool.swap_remove(pos);
-                        kept = kept.saturating_sub(h._book.capacity);
-                        gone.push(h);
-                        break;
-                    }
-                }
-            }
         }
         drop(pools);
         drop(gone);
@@ -692,7 +661,6 @@ fn reuse_buffer(size: u64, pool: PoolKind) -> Option<(ID3D12Resource, Placed)> {
         REUSE_SLABS.pages.store(true, Relaxed);
     }
     let tight = crate::cardmem::tight_budget();
-    REUSE_SLABS.tight.store(tight, Relaxed);
     let slot = REUSE_SLABS.allocate(
         pool, size, reuse_capacity(tight), !matches!(ZERO_SOURCE.get(), Some(None)),
         |cap| growth_allowed(budget_gate_enabled(), cap, crate::cardmem::may_grow),

@@ -211,6 +211,11 @@ pub fn lookup(key: &str) -> Option<&'static str> {
     lookup_in(current_catalog(), key)
 }
 
+/// Only the selected language's own message for `key` (no English fallback).
+pub fn lookup_selected(key: &str) -> Option<&'static str> {
+    current_catalog().message(key)
+}
+
 pub fn text(key: &str) -> &str {
     lookup(key).unwrap_or(key)
 }

@@ -469,10 +469,13 @@ pub(super) fn words(key: &str) -> Words {
         _ => None,
     };
     let find = |part: &str| {
+        if larp_core::i18n::language() == "en" {
+            return None;
+        }
         let lookup_key = |k: &str| {
             let setting = format!("setting.{k}.{part}");
             let legacy = format!("vsetting.{k}.{part}");
-            larp_core::i18n::lookup(&setting).or_else(|| larp_core::i18n::lookup(&legacy))
+            larp_core::i18n::lookup_selected(&setting).or_else(|| larp_core::i18n::lookup_selected(&legacy))
         };
         lookup_key(key).or_else(|| alias.and_then(lookup_key))
     };
@@ -496,6 +499,10 @@ pub(super) fn choice(key: &str, text: &'static str) -> Cow<'static, str> {
         ("panel_position", "bottom-right") => "Bottom right",
         ("upscaler", "off") => "TAAU",
         ("upscaler_sharpening", "1") => "1.0",
+        ("texture_detail", "auto") => "Auto (by VRAM)",
+        ("texture_detail", "max 4096 px") => "Max 4096 px",
+        ("texture_detail", "max 2048 px") => "Max 2048 px",
+        ("texture_detail", "max 1024 px") => "Max 1024 px",
         ("texture_detail", "1 level down") => "Half",
         ("texture_detail", "2 levels down") => "Quarter",
         ("decoration_resolution_shift" | "lens_flares_screen_res_div_exponent", shift) => match shift {
@@ -632,7 +639,9 @@ mod tests {
             let def = definitions().find(|s| s.key == key).unwrap();
             order(def).into_iter().map(|i| choice(key, def.choices[i].text)).collect::<Vec<_>>()
         };
-        assert_eq!(steps("texture_detail"), ["Quarter", "Half", "Full"]);
+        assert_eq!(steps("texture_detail"), [
+            "Max 4096 px", "Max 2048 px", "Max 1024 px", "Auto (by VRAM)", "Quarter", "Half", "Full",
+        ]);
         assert_eq!(steps("upscaler_mode"), [
             "Ultra performance", "Performance", "Balanced", "Quality", "Ultra quality", "Native",
         ]);

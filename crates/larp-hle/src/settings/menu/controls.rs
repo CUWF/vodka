@@ -193,8 +193,8 @@ pub(super) fn words(id: Id) -> (&'static str, &'static str) {
     let (label, about, _) = entry(id);
     if let Id::Bind(i) = id && let Some(meta) = mnk::CONTROLS.get(i) {
         let key = meta.key.to_ascii_lowercase();
-        let l = larp_core::i18n::lookup(&format!("vbinding.{key}.label")).unwrap_or(label);
-        let a = larp_core::i18n::lookup(&format!("vbinding.{key}.about")).unwrap_or(about);
+        let l = larp_core::i18n::lookup_selected(&format!("vbinding.{key}.label")).unwrap_or(label);
+        let a = larp_core::i18n::lookup_selected(&format!("vbinding.{key}.about")).unwrap_or(about);
         return (l, a);
     }
     let name = match id {
@@ -213,8 +213,8 @@ pub(super) fn words(id: Id) -> (&'static str, &'static str) {
     };
     match name {
         Some(n) => (
-            larp_core::i18n::lookup(&format!("vmenu.controls.{n}")).unwrap_or(label),
-            larp_core::i18n::lookup(&format!("vmenu.controls.{n}.about")).unwrap_or(about),
+            larp_core::i18n::lookup_selected(&format!("vmenu.controls.{n}")).unwrap_or(label),
+            larp_core::i18n::lookup_selected(&format!("vmenu.controls.{n}.about")).unwrap_or(about),
         ),
         None => (label, about),
     }

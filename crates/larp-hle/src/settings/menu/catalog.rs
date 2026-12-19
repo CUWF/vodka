@@ -436,12 +436,22 @@ options! {
 }
 
 pub(super) fn words(key: &str) -> Words {
-    if let Some(e) = entry(key) {
-        return e.words;
-    }
-    match definitions().find(|s| s.key == key) {
-        Some(s) => Words { label: s.label, about: s.about },
-        None => Words { label: "", about: "" },
+    let english = if let Some(e) = entry(key) {
+        e.words
+    } else {
+        match definitions().find(|s| s.key == key) {
+            Some(s) => Words { label: s.label, about: s.about },
+            None => Words { label: "", about: "" },
+        }
+    };
+    let find = |part: &str| {
+        let setting = format!("setting.{key}.{part}");
+        let legacy = format!("vsetting.{key}.{part}");
+        larp_core::i18n::lookup(&setting).or_else(|| larp_core::i18n::lookup(&legacy))
+    };
+    Words {
+        label: find("label").unwrap_or(english.label),
+        about: find("about").unwrap_or(english.about),
     }
 }
 

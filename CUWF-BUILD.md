@@ -1,5 +1,7 @@
 # CUWF build — v0.8.1 branch
 
+[English](CUWF-BUILD.md) · [简体中文](CUWF-BUILD.zh-CN.md)
+
 This branch is a personal build of VODKA based on upstream **v0.8.1** (`da4549a`) with the
 localization/input work from PR #4336 and a set of open upstream performance PRs merged in.
 The F9 performance overlay header is labelled `VODKA-CUWF-Build` to distinguish this build

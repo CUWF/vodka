@@ -264,6 +264,8 @@ options! {
             .slider().when(|v| v("first_person") > 0.0),
     }
     OVERLAYS("Overlays") {
+        "language" => row("Language",
+            "Display language for the F9 and F10 overlays. Takes effect immediately."),
         "panel_scale" => row("Performance overlay size",
             "Size of the F9 overlay. Large sizes shrink to fit your screen.").slider(),
         "panel_position" => row("Performance overlay position",
@@ -444,6 +446,12 @@ pub(super) fn words(key: &str) -> Words {
 }
 
 pub(super) fn choice(key: &str, text: &'static str) -> Cow<'static, str> {
+    if key == "language" {
+        if text.eq_ignore_ascii_case("auto") {
+            return larp_core::i18n::text("menu.choice.auto").to_owned().into();
+        }
+        return larp_core::i18n::language_name(text).unwrap_or(text).to_owned().into();
+    }
     Cow::Borrowed(match (key, text) {
         ("panel_position", "top-left") => "Top left",
         ("panel_position", "top-right") => "Top right",

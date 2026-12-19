@@ -285,6 +285,19 @@ fn main() {
         output.push_str("]},\n");
     }
     output.push_str("];\n");
+    let mut ui: Vec<(&str, &str)> = locales[english]
+        .messages
+        .iter()
+        .filter(|(key, _)| key.starts_with("ui."))
+        .map(|(key, text)| (text.as_str(), key.as_str()))
+        .collect();
+    ui.sort();
+    ui.dedup_by_key(|(en, _)| *en);
+    output.push_str("const UI_TEXTS: &[(&str, &str)] = &[\n");
+    for (en, key) in ui {
+        writeln!(output, "({en:?}, {key:?}),").unwrap();
+    }
+    output.push_str("];\n");
     let out = std::env::var_os("OUT_DIR").unwrap();
     std::fs::write(Path::new(&out).join("locales.rs"), output).unwrap();
 }

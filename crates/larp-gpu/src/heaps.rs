@@ -65,9 +65,9 @@ const MOST: u64 = 32 << 20;
 /// What a buffer is placed on (`D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT`).
 const STEP: u64 = 64 << 10;
 /// Let buffers made every frame keep reusing the spare under pressure.
-const SPARE_IDLE_MS: u64 = 1_000;
+const SPARE_IDLE_MS: u64 = 5_000;
 /// VGLALALA's vodka-rdna 9cd83d07: one sweep interval past the budget.
-const OVER_BUDGET_IDLE_MS: u64 = 0;
+const OVER_BUDGET_IDLE_MS: u64 = 1_000;
 
 /// A heap's size for [`Kind::CardTilesFixed`]. Port of the standalone
 /// fixed-heap sizing of LarpCity PR #5692 (commit `15e0c686`), without the
@@ -777,26 +777,15 @@ pub(crate) fn trim_idle_card_spare() {
     let released = CARD_KINDS.map(|kind| {
         let mut pool = pool(kind);
         let growth = pool.growth;
-        let mut gone = Vec::new();
-        for (i, h) in pool.heaps.iter_mut().enumerate() {
-            if h.as_ref().is_some_and(|h| trim_card_spare(growth, h.empty(), h.empty_since, now, idle_ms)) {
-                gone.push(i);
-            }
-        }
-        let mut taken = Vec::new();
-        for i in gone {
-            if let Some(h) = pool.heaps[i].take() {
-                taken.push(h);
-            }
-        }
-        (kind, taken)
+        let spare = pool.heaps.iter_mut()
+            .find(|h| h.as_ref().is_some_and(|h| trim_card_spare(growth, h.empty(), h.empty_since, now, idle_ms)))
+            .and_then(Option::take);
+        (kind, spare)
     });
     // This sweep only runs at or above target. Reclaim before returning,
     // even if the next memory sample would allow deferral again.
-    for (kind, taken) in released {
-        for spare in taken {
-            release(kind, Some(spare));
-        }
+    for (kind, spare) in released {
+        release(kind, spare);
     }
 }
 
@@ -1030,13 +1019,11 @@ mod tests {
             let cold = 1_000 + idle;
             let trim = |growth, empty, since, now| trim_card_spare(growth, empty, since, now, idle);
             assert!(!trim(Growth::Ready, true, None, 20_000));
-            if idle > 0 {
-                assert!(!trim(Growth::Ready, true, Some(1_000), 999));
-                assert!(!trim(Growth::Ready, true, Some(1_000), cold - 1));
-                assert!(!trim(Growth::Ready, true, Some(cold), cold));
-            }
+            assert!(!trim(Growth::Ready, true, Some(1_000), 999));
+            assert!(!trim(Growth::Ready, true, Some(1_000), cold - 1));
             assert!(trim(Growth::Ready, true, Some(1_000), cold));
             assert!(!trim(Growth::Ready, false, Some(1_000), cold));
+            assert!(!trim(Growth::Ready, true, Some(cold), cold));
             assert!(!trim(Growth::Unsupported, true, Some(1_000), cold));
             assert!(!trim(Growth::RetryAfter(cold + 1), true, Some(1_000), cold));
             assert!(trim(Growth::RetryAfter(cold), true, Some(1_000), cold));

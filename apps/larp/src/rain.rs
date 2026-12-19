@@ -27,6 +27,8 @@ const RAIN_FX_OVERRIDE: usize = 0x09E6_FFD0;
 
 /// A weather type's record.
 const TYPE_STRIDE: usize = 0x38;
+/// The type's `ModAtmosphere` timecycle modifier hash (0 when it has none).
+const TYPE_ATMOSPHERE: usize = 0x04;
 const TYPE_PRESET: usize = 0x28;
 const TYPE_KIND: usize = 0x30;
 const PRESET_RAIN: usize = 0x18;
@@ -269,6 +271,10 @@ struct Patch {
     kind: u32,
     original: usize,
     replacement: usize,
+    /// The type's own `ModAtmosphere` modifier hash before we patched it.
+    original_atmosphere: u32,
+    /// The rainy base type's `ModAtmosphere` hash (0: no override).
+    replacement_atmosphere: u32,
 }
 
 impl Types {
@@ -320,6 +326,16 @@ impl Types {
         Some(self.slot(index)?.load(Ordering::Relaxed))
     }
 
+    fn atmosphere_slot(&self, index: usize) -> Option<&AtomicU32> {
+        let record = self.record(index)?;
+        // SAFETY: checked, aligned record field within the current table.
+        Some(unsafe { AtomicU32::from_ptr((record + TYPE_ATMOSPHERE) as *mut u32) })
+    }
+
+    fn atmosphere(&self, index: usize) -> Option<u32> {
+        Some(self.atmosphere_slot(index)?.load(Ordering::Relaxed))
+    }
+
     // Compute both changes before writing either. If the weather table is
     // partially constructed, retry on the next tick without a partial patch.
     fn sample(
@@ -331,6 +347,7 @@ impl Types {
         let current = self.preset(index)?;
         let kind = self.kind(index, cache)?;
         let rain = preset_rain_with(current, cache)?;
+        let current_atmosphere = self.atmosphere(index)?;
         let Some(base) = rainy_base(kind) else {
             return Some((rain, None));
         };
@@ -351,6 +368,8 @@ impl Types {
         if amount <= 0.0 || (ours.is_some() && preset_rain_with(original, cache)? > 0.0) {
             return None;
         }
+        let original_atmosphere = ours.map_or(current_atmosphere, |p| p.original_atmosphere);
+        let replacement_atmosphere = self.atmosphere(base)?;
         Some((
             amount,
             Some(Patch {
@@ -358,6 +377,8 @@ impl Types {
                 kind,
                 original,
                 replacement,
+                original_atmosphere,
+                replacement_atmosphere,
             }),
         ))
     }
@@ -400,12 +421,25 @@ impl Types {
             && slot.load(Ordering::Relaxed) == patch.replacement
             && preset_rain_with(patch.original, cache).is_some()
         {
-            let _ = slot.compare_exchange(
-                patch.replacement,
-                patch.original,
-                Ordering::Relaxed,
-                Ordering::Relaxed,
-            );
+            let restored = slot
+                .compare_exchange(
+                    patch.replacement,
+                    patch.original,
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                )
+                .is_ok();
+            if restored
+                && patch.original_atmosphere != patch.replacement_atmosphere
+                && let Some(atmosphere) = self.atmosphere_slot(patch.index)
+            {
+                let _ = atmosphere.compare_exchange(
+                    patch.replacement_atmosphere,
+                    patch.original_atmosphere,
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                );
+            }
         }
     }
 }
@@ -489,22 +523,57 @@ impl State {
             let Some(slot) = types.slot(patch.index) else {
                 continue;
             };
-            if self.patches.contains(&Some(patch))
-                && slot.load(Ordering::Relaxed) == patch.replacement
-            {
+            let owned_before = self.patches.contains(&Some(patch));
+            let preset_mine = slot.load(Ordering::Relaxed) == patch.replacement;
+            let atmosphere_slot = (patch.original_atmosphere != patch.replacement_atmosphere)
+                .then(|| types.atmosphere_slot(patch.index))
+                .flatten();
+            let atmosphere_mine = atmosphere_slot
+                .is_none_or(|a| a.load(Ordering::Relaxed) == patch.replacement_atmosphere);
+            if owned_before && preset_mine && atmosphere_mine {
                 continue;
             }
-            if slot
-                .compare_exchange(
-                    patch.original,
-                    patch.replacement,
-                    Ordering::Relaxed,
-                    Ordering::Relaxed,
-                )
-                .is_err()
+            let mut wrote_preset = false;
+            if !preset_mine {
+                if slot
+                    .compare_exchange(
+                        patch.original,
+                        patch.replacement,
+                        Ordering::Relaxed,
+                        Ordering::Relaxed,
+                    )
+                    .is_err()
+                {
+                    // Roll back only slots we acquired or already owned. A game
+                    // write that won this comparison must be left alone.
+                    for &p in wanted[..i].iter().chain(&self.patches).flatten() {
+                        types.restore(p, &mut self.mapped_cache);
+                    }
+                    self.patches = [None; 2];
+                    self.release_fx(fx);
+                    return;
+                }
+                wrote_preset = true;
+            }
+            if let Some(atmosphere) = atmosphere_slot
+                && atmosphere.load(Ordering::Relaxed) != patch.replacement_atmosphere
+                && atmosphere
+                    .compare_exchange(
+                        patch.original_atmosphere,
+                        patch.replacement_atmosphere,
+                        Ordering::Relaxed,
+                        Ordering::Relaxed,
+                    )
+                    .is_err()
             {
-                // Roll back only slots we acquired or already owned. A game
-                // write that won this comparison must be left alone.
+                if wrote_preset {
+                    let _ = slot.compare_exchange(
+                        patch.replacement,
+                        patch.original,
+                        Ordering::Relaxed,
+                        Ordering::Relaxed,
+                    );
+                }
                 for &p in wanted[..i].iter().chain(&self.patches).flatten() {
                     types.restore(p, &mut self.mapped_cache);
                 }
@@ -698,11 +767,24 @@ unsafe fn tick_at(site: &Site, state: &mut State, enabled: bool) {
         if compact != state.logged_active {
             state.logged_active = compact;
             if let Some((prev, next, patched, intensity)) = active_key {
+                let atmosphere = state
+                    .patches
+                    .iter()
+                    .flatten()
+                    .find(|p| p.original_atmosphere != p.replacement_atmosphere)
+                    .map(|p| {
+                        format!(
+                            "{:#010x}->{:#010x}",
+                            p.original_atmosphere, p.replacement_atmosphere
+                        )
+                    })
+                    .unwrap_or_default();
                 tracing::info!(
                     prev,
                     next,
                     patched,
                     intensity,
+                    atmosphere = %atmosphere,
                     "rain fix: driving falling rain"
                 );
             } else {
@@ -873,6 +955,32 @@ mod tests {
         assert!(types.record(usize::MAX).is_none());
         assert!(types.record(19).is_none());
         assert!(preset_rain(usize::MAX - 3).is_none());
+    }
+
+    #[test]
+    fn wet_patch_syncs_base_atmosphere_and_restores_the_types_own() {
+        let world = World::new();
+        let types = world.init();
+        let own = 0x11b4_94d3u32; // joaat("w_mod_atmos_hipr")
+        let base = 0x0000_0042u32;
+        types.atmosphere_slot(17).unwrap().store(own, Ordering::Relaxed);
+        types.atmosphere_slot(8).unwrap().store(base, Ordering::Relaxed);
+        let mut state = State::default();
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(types.preset(17), types.preset(8));
+        assert_eq!(types.atmosphere_slot(17).unwrap().load(Ordering::Relaxed), base);
+        state.update(Some(types), None, &world.fx);
+        assert_eq!(types.atmosphere_slot(17).unwrap().load(Ordering::Relaxed), own);
+        // A wet type that already has no atmosphere override needs no atmosphere swap.
+        types.atmosphere_slot(18).unwrap().store(base, Ordering::Relaxed);
+        state.update(
+            Some(types),
+            Some(Blend { prev: 18, next: -1, interp: 0.0 }),
+            &world.fx,
+        );
+        assert_eq!(types.atmosphere_slot(18).unwrap().load(Ordering::Relaxed), base);
+        state.update(Some(types), None, &world.fx);
+        assert_eq!(types.atmosphere_slot(18).unwrap().load(Ordering::Relaxed), base);
     }
 
     #[test]

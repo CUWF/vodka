@@ -20,6 +20,7 @@ from upstream releases.
 - **Review fixes** from PR #4336 (format-template escaping, selected-catalog lookup, UI
   text behavior in English).
 - **F9 performance overlay branding** — header shows `VODKA-CUWF-Build`.
+- **Rain Fix atmosphere sync** — when Rain Fix points a wet weather type at a rainy base type, it also replaces the type's `ModAtmosphere` hash (`W_MOD_atmos_Hipr` / `W_MOD_atmos_Clear` clear-sky modifiers) with the base type's value, so rain no longer falls under a sunny atmosphere. The original hash is restored atomically on weather changes, missions and when the fix is disabled.
 
 ## Merged upstream PRs
 
